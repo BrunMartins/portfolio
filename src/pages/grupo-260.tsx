@@ -76,6 +76,8 @@ const featured = {
     "The first form submit after a deploy failed with \u201cFailed to find Server Action\u201d. A volunteer could fill in a long form, press save, and lose the work.",
   solution:
     "A version endpoint changes with every deploy, and a watcher at the top of the React tree checks it every 5 minutes and when the tab regains focus. A stale tab reloads, but first saves the form values to sessionStorage by field name (never passwords) and fills them back in afterwards.",
+  result:
+    "The complaints stopped, and there have been no reports of lost work or \u201cFailed to find Server Action\u201d errors since.",
 };
 
 // The rest, short: what went wrong and what I did.
@@ -437,6 +439,10 @@ export function Grupo260() {
             </div>
           ))}
         </dl>
+        <div className="mt-4 border-t border-line pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Result</p>
+          <p className="mt-1 text-sm leading-relaxed text-ink">{featured.result}</p>
+        </div>
       </section>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {challenges.map((c) => (
