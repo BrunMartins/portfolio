@@ -46,7 +46,7 @@ const features = [
 const decisions = [
   {
     title: "Next.js in front of the Express API",
-    why: "The API is large, so the frontend moved first. Server Actions sit in front of the API, keeping secrets and session data on the server while endpoints move over.",
+    why: "The API is large, so the frontend moved first. Server Actions sit in front of the API, keeping secrets and session data on the server while endpoints move over",
     tradeoff: "Two server layers to maintain until the migration is done.",
   },
   {
@@ -297,7 +297,7 @@ const planned = [
   },
   {
     when: "Q3 2027",
-    text: "Merge the Express API into Next.js. The Server Actions already sit between the browser and the API, so they act as the transitional layer while endpoints move over. The merge is also when auth moves from JWTs to secure, HTTP-only session cookies",
+    text: "Merge the Express API into Next.js. The Server Actions already sit between the browser and the API, so they act as the transitional layer while endpoints move over",
   },
 ];
 
