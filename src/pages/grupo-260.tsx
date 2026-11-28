@@ -56,7 +56,7 @@ const decisions = [
   },
   {
     title: "Odoo for bank data",
-    why: "The group's system from 2016 to 2024. It still fetches bank transactions, since it's certified for bank APIs and one app is free. Enable Banking is being evaluated to replace it.",
+    why: "The group's accounting system from 2016 to 2024. It still fetches bank transactions, since it's certified for bank APIs and one app is free. Enable Banking is being evaluated to replace it.",
     tradeoff: "Bank data depends on a third party and a sync job.",
   },
   {
@@ -282,7 +282,7 @@ function ScreenshotGallery() {
 // Headline figures for the results section (as of November 2026).
 const stats = [
   { value: "101", label: "members" },
-  { value: "9–10", label: "of 13 leaders active each month" },
+  { value: "9-10", label: "of 13 leaders active each month" },
   { value: "1,600+", label: "receipts issued" },
   { value: "~900", label: "bank transactions matched" },
 ];
