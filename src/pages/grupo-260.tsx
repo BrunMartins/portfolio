@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArchitectureDiagram } from "@/components/architecture-diagram";
 
 
@@ -32,82 +32,200 @@ const features = [
 const decisions = [
   {
     title: "Next.js in front of the Express API",
-    why: "The Express API is large, so instead of a risky big-bang rewrite I ported the frontend first. Server Actions sit between the browser and the API as a server-side layer, keeping API secrets and session data off the client. The API's endpoints can then move into Next.js one at a time.",
-    tradeoff: "Until the migration is done, there are two server layers to maintain, and each request takes an extra hop.",
+    why: "The API is large, so the frontend moved first. Server Actions sit in front of the API, keeping secrets and session data on the server while endpoints move over.",
+    tradeoff: "Two server layers to maintain until the migration is done.",
   },
   {
     title: "Single-node Docker Swarm",
-    why: "Swarm gives zero-downtime rolling deploys, which plain Docker Compose doesn't, with far less overhead than k3s on a 4-core, 8 GB machine. It reuses the same compose files, so there's little for a volunteer team to learn.",
-    tradeoff: "One node means the server is a single point of failure. That's acceptable for an internal tool whose users can wait for a repair, and it's part of why backups are the next priority.",
+    why: "Zero-downtime rolling deploys, which Compose lacks, with far less overhead than k3s on a 4-core, 8 GB box. It reuses the same compose files.",
+    tradeoff: "The server is a single point of failure.",
   },
   {
     title: "Odoo for bank data",
-    why: "The group ran on Odoo from 2016 to 2024. Invoicing moved into the platform at the end of 2024 and went live at the start of the January 2025 fiscal year, but Odoo stays for one job: fetching bank transactions for reconciliation. It's certified to connect to bank APIs, which a small group couldn't get on its own, and a single Odoo app is free. I'm evaluating Enable Banking as a direct replacement, testing it first in a personal project.",
-    tradeoff: "Bank data depends on a third-party system and a sync job, one more moving part that can break.",
+    why: "The group's system from 2016 to 2024. It still fetches bank transactions, since it's certified for bank APIs and one app is free. Enable Banking is being evaluated to replace it.",
+    tradeoff: "Bank data depends on a third party and a sync job.",
   },
   {
     title: "Cloudflare and dynamic DNS",
-    why: "The national association manages every group's DNS record in its own Cloudflare account, and groups can't edit theirs. What a group can do is have it point at a name it controls, so ours points at a dynamic DNS hostname that a small container on the server keeps updated with the home connection's changing IP.",
-    tradeoff: "Two outside parties sit in the chain: changing the record needs the association, and the dynamic DNS service is free, with no guarantees.",
+    why: "The national association owns each group's DNS record in its Cloudflare account. Ours points at a dynamic DNS name that a container keeps updated with the home IP.",
+    tradeoff: "DNS changes need the association, and the free DNS service has no guarantees.",
   },
 ];
 
-// Each challenge is told as situation, problem and solution; routine work is a short list.
-type Challenge = {
-  title: string;
-  situation?: string;
-  problem?: string;
-  solution?: string;
-  items?: string[];
+// The headline challenge, told in full.
+const featured = {
+  title: "Deploys broke open tabs",
+  situation:
+    "Next.js Server Actions are tied to the build that served the page, so a tab opened before a deploy keeps calling actions that no longer exist.",
+  problem:
+    "The first form submit after a deploy failed with \u201cFailed to find Server Action\u201d. A volunteer could fill in a long form, press save, and lose the work.",
+  solution:
+    "A version endpoint changes with every deploy, and a watcher at the top of the React tree checks it every 5 minutes and when the tab regains focus. A stale tab reloads, but first saves the form values to sessionStorage by field name (never passwords) and fills them back in afterwards.",
 };
 
-const challenges: Challenge[] = [
-  {
-    title: "Deploys broke open tabs",
-    situation:
-      "Next.js Server Actions are tied to the build that served the page, so a tab opened before a deploy keeps calling actions that no longer exist on the server.",
-    problem:
-      "The first form submit after a deploy failed with \u201cFailed to find Server Action\u201d. A volunteer could fill in a long form, press save, and lose the work.",
-    solution:
-      "Added a version endpoint that changes with every deploy, and a watcher at the top of the React tree that checks it every 5 minutes and whenever the tab regains focus. When the tab is stale, the page reloads. On pages with forms, it first saves the entered values to sessionStorage by field name (never passwords) and fills them back in after the reload.",
-  },
+// The rest, short: what went wrong and what I did.
+const challenges: { title: string; problem?: string; solution?: string; items?: string[] }[] = [
   {
     title: "Moving to new hardware",
-    situation:
-      "The platform moved from a ZimaBoard 1 to a ZimaBoard 2, taking its NVMe system drive and RAID data drives with it. Beforehand, I captured the disks, fstab, network bond and link speeds, and flagged the two likely failure points: renamed network interfaces and the boot order.",
     problem:
-      "Storage came up untouched, since fstab used UUIDs. As expected, the network interfaces got new names, so the bond had no members and the server came up on a different IP. Unexpectedly, NetworkManager also wrote a link-local IPv6 resolver into /etc/resolv.conf, which broke DNS.",
+      "Moving to a ZimaBoard 2 renamed the network interfaces, which broke the network bond, and NetworkManager broke DNS.",
     solution:
-      "Updated the bond members in /etc/network/interfaces to bring the server back on its static IP, pointed DNS at the gateway, and locked resolv.conf against overwrites. Then checked the RAID array, the Swarm services and both network links (~940 Mbit/s with iperf3). Downtime was under an hour, announced to the group in advance.",
+      "Planned for the rename, fixed the bond and pinned DNS to the gateway, then verified the RAID, Swarm and both links. Under an hour of downtime, announced in advance.",
   },
   {
     title: "Self-hosted CI and builds",
-    situation: "CI runs on two self-hosted GitHub Actions runners, on the same 8 GB server as production.",
-    problem: "Next.js builds ran out of memory, every run rebuilt from scratch, and deploys started failing over SSH.",
+    problem:
+      "Builds ran out of memory on the shared 8 GB server, every run started from scratch, and deploys failed over SSH.",
     solution:
-      "Capped the build's Node heap so builds finish without starving production. Split the runners into two Swarm services, each with a persistent cache volume that also keeps the Next.js build cache. Traced the failing deploys to a deleted SSH deploy key, and moved deploy keys into GitHub Secrets, written at run time and removed afterwards.",
+      "Capped the build's Node heap, gave each runner a persistent cache, and traced the failures to a deleted deploy key, now kept in GitHub Secrets.",
   },
   {
     title: "Security patching",
-    situation: "Nginx is the public entry point and serves HTTP/2.",
     problem:
-      "Critical remote-code-execution bugs in Nginx's HTTP/2 handling (CVE-2026-123007, CVE-2026-123633) left the reverse proxy exposed.",
-    solution:
-      "Upgraded to Nginx 1.30.7 from the official repo two days after the fix was released on 18 November 2026.",
+      "Critical remote-code-execution bugs in Nginx's HTTP/2 handling (CVE-2026-123007, CVE-2026-123633) exposed the public reverse proxy.",
+    solution: "Upgraded to Nginx 1.30.7 two days after the fix was released on 18 November 2026.",
   },
   {
     title: "Routine upkeep",
     items: [
-      "Replaced an expired No-IP dynamic DNS hostname with DuckDNS, updated by a small Alpine container running as a Swarm service.",
-      "Fixed a redirect loop caused by Cloudflare and Nginx disagreeing about HTTPS.",
-      "Upgraded PostgreSQL 16 to 18 to stay on a current, supported release with security fixes: dumped with pg_dumpall into a second container running alongside the old one, compared row counts, then switched over.",
+      "Replaced an expired No-IP hostname with DuckDNS, updated by a small Swarm service",
+      "Fixed a Cloudflare/Nginx HTTPS redirect loop",
+      "Upgraded PostgreSQL 16 to 18 via a parallel container, comparing row counts before switching",
     ],
   },
 ];
 
+// App screenshots, one per theme so they match the page. All show generated demo data.
+const screenshots = [
+  {
+    name: "reconcile",
+    height: 900,
+    alt: "Bank reconciliation screen: a list of bank transactions on the left, and the selected transaction with matching open receipts on the right",
+    caption: "Bank reconciliation: matching a transaction to open receipts.",
+  },
+  {
+    name: "members",
+    height: 1087,
+    alt: "Members list with avatars, membership numbers, names and each member's section",
+    caption: "Members list, filtered by section.",
+  },
+  {
+    name: "invoices",
+    height: 1087,
+    alt: "Invoices list with partner, dates, amounts and colour-coded payment states",
+    caption: "Invoices screen, where receipts are issued and their payment status tracked.",
+  },
+];
+
+type Shot = (typeof screenshots)[number];
+
+const modalAspect = 1440 / Math.max(...screenshots.map((s) => s.height));
+
+const shotSrc = (name: string, theme: "light" | "dark") =>
+  `${import.meta.env.BASE_URL}projects/grupo-260/${name}-${theme}.webp`;
+
+// The light and dark versions of a screenshot; CSS shows the one matching the site's theme.
+function ThemedImage({ shot, lazy = true }: { shot: Shot; lazy?: boolean }) {
+  const common = { alt: shot.alt, width: 1440, height: shot.height, decoding: "async" as const, loading: lazy ? ("lazy" as const) : undefined };
+  return (
+    <>
+      <img src={shotSrc(shot.name, "light")} {...common} className="block h-auto w-full dark:hidden" />
+      <img src={shotSrc(shot.name, "dark")} {...common} className="hidden h-auto w-full dark:block" />
+    </>
+  );
+}
+
+function ScreenshotGallery() {
+  const [open, setOpen] = useState<number | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (open !== null && !el.open) el.showModal();
+    if (open === null && el.open) el.close();
+  }, [open]);
+
+  const step = (by: number) =>
+    setOpen((current) => (current === null ? null : (current + by + screenshots.length) % screenshots.length));
+
+  const currentScreenshot = open === null ? null : screenshots[open];
+
+  return (
+    <>
+      <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        {screenshots.map((s, index) => (
+          <figure key={s.name} className={index === 0 ? "sm:col-span-2" : ""}>
+            <button
+              type="button"
+              onClick={() => setOpen(index)}
+              aria-label={`Enlarge: ${s.caption}`}
+              className="block w-full cursor-zoom-in overflow-hidden rounded-xl border border-line transition hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ThemedImage shot={s} />
+            </button>
+            <figcaption className="mt-2 text-sm text-muted">{s.caption}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-muted">Screens shown with generated demo data. Click to enlarge.</p>
+
+      <dialog
+        ref={dialog}
+        aria-label="Screenshot gallery"
+        onClose={() => setOpen(null)}
+        onClick={(event) => event.target === event.currentTarget && setOpen(null)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") step(1);
+          if (event.key === "ArrowLeft") step(-1);
+        }}
+        className="m-auto max-h-none max-w-none bg-transparent p-4 backdrop:bg-black/90 backdrop:backdrop-blur-sm sm:p-8"
+      >
+        {currentScreenshot && (
+          <figure
+            className="mx-auto"
+            // Same width for every screenshot, sized so the tallest one still fits with the caption row.
+            style={{ width: `min(1440px, 92vw, calc((100dvh - 9rem) * ${modalAspect}))` }}
+          >
+            <div className="overflow-hidden rounded-xl border border-white/10 shadow-2xl">
+              <ThemedImage shot={currentScreenshot} lazy={false} />
+            </div>
+            <figcaption className="mt-3 flex flex-col gap-3 text-sm text-white/80 sm:flex-row sm:items-center sm:justify-between">
+              <span>{currentScreenshot.caption}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <button type="button" onClick={() => step(-1)} aria-label="Previous screenshot" className="rounded-full border border-white/20 px-3 py-1 hover:bg-white/10">
+                  ←
+                </button>
+                <span aria-live="polite">
+                  {open! + 1} / {screenshots.length}
+                </span>
+                <button type="button" onClick={() => step(1)} aria-label="Next screenshot" className="rounded-full border border-white/20 px-3 py-1 hover:bg-white/10">
+                  →
+                </button>
+                <button type="button" onClick={() => setOpen(null)} aria-label="Close" className="ml-2 rounded-full border border-white/20 px-3 py-1 hover:bg-white/10">
+                  ✕
+                </button>
+              </span>
+            </figcaption>
+          </figure>
+        )}
+      </dialog>
+    </>
+  );
+}
+
+// Headline figures for the results section (as of November 2026).
+const stats = [
+  { value: "101", label: "members" },
+  { value: "9–10", label: "of 13 leaders active each month" },
+  { value: "1,600+", label: "receipts issued" },
+  { value: "~900", label: "bank transactions matched" },
+];
+
 const next = [
-  "Merge the Express API into Next.js. The Server Actions already sit between the browser and the API, so they act as the transitional layer while endpoints move over",
   "Automated off-site backups (Restic to S3), scheduled for Q1 2027. Until then, the lack of off-site backups is a known risk that I've accepted",
+  "Fine-grained, permission-based access control: 12 profiles mapped to view, edit and delete permissions on each resource, replacing today's access, which follows each leader's role in the group",
+  "Merge the Express API into Next.js. The Server Actions already sit between the browser and the API, so they act as the transitional layer while endpoints move over. The merge, planned for Q3 2027, is also when auth moves from JWTs to secure, HTTP-only session cookies",
   "External uptime monitoring and self-hosted error tracking (evaluating Gatus and Bugsink)",
   "Integration with the national federation's membership system (Orgo)",
   "A built-in wiki for the group (spec drafted)",
@@ -157,8 +275,9 @@ export function Grupo260() {
         </p>
         <p>
           Before the platform, the group's records lived in spreadsheets spread across Google Drive, with no single
-          place to find or trust the data. The platform (internally PGI 260) replaces them with one back office, with access set by role
-          (admin, group leader, treasurer):
+          place to find or trust the data. The platform replaces them with one back office, with access tied to each leader's
+          role in the group, so a division leader gets their division's dashboard and the group leader manages members
+          and user accounts:
         </p>
       </div>
       <dl className="mt-6 divide-y divide-line border-y border-line">
@@ -169,7 +288,9 @@ export function Grupo260() {
           </div>
         ))}
       </dl>
-      <p className="mt-6 leading-relaxed text-muted">Constraints that shaped the design:</p>
+      <ScreenshotGallery />
+
+      <p className="mt-8 leading-relaxed text-muted">Constraints that shaped the design:</p>
       <ul className="mt-3 list-disc space-y-2 pl-5 text-muted marker:text-accent-bright">
         <li>No budget for cloud hosting, so it runs on a small home server</li>
         <li>Single organisation, so no multi-tenancy</li>
@@ -180,70 +301,84 @@ export function Grupo260() {
       <ArchitectureDiagram />
 
       <H2>Design decisions</H2>
-      <dl className="mt-6 divide-y divide-line border-y border-line">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
         {decisions.map((d) => (
-          <div key={d.title} className="py-5">
-            <dt className="font-display text-lg font-semibold">{d.title}</dt>
-            <dd className="mt-2 leading-relaxed text-muted">{d.why}</dd>
-            <dd className="mt-3 text-sm leading-relaxed text-muted">
+          <section key={d.title} className="flex flex-col rounded-2xl border border-line p-5">
+            <h3 className="font-display font-semibold">{d.title}</h3>
+            <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{d.why}</p>
+            <p className="mt-4 border-t border-line pt-3 text-sm leading-relaxed text-muted">
               <span className="font-semibold text-ink">Trade-off:</span> {d.tradeoff}
-            </dd>
-          </div>
+            </p>
+          </section>
         ))}
-      </dl>
+      </div>
 
       <H2>Challenges solved</H2>
       <p className="mt-4 leading-relaxed text-muted">
         With production on a single home server, there's no one else to hand a problem to. These are the ones that
         taught me the most.
       </p>
-      <div className="mt-8 space-y-6">
+      <section className="mt-6 rounded-2xl border border-line bg-panel p-6">
+        <h3 className="font-display text-lg font-semibold">{featured.title}</h3>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+          {(
+            [
+              ["Situation", featured.situation],
+              ["What went wrong", featured.problem],
+              ["What I did", featured.solution],
+            ] as const
+          ).map(([label, text]) => (
+            <div key={label}>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-accent">{label}</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-muted">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {challenges.map((c) => (
-          <section key={c.title} className="rounded-2xl border border-line p-5 sm:p-6">
-            <h3 className="font-display text-lg font-semibold">{c.title}</h3>
+          <section key={c.title} className="rounded-2xl border border-line p-5">
+            <h3 className="font-display font-semibold">{c.title}</h3>
             {c.items ? (
-              <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted marker:text-accent-bright">
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted marker:text-accent-bright">
                 {c.items.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>
             ) : (
-              <dl className="mt-3 space-y-3">
-                {(
-                  [
-                    ["Situation", c.situation],
-                    ["What went wrong", c.problem],
-                    ["What I did", c.solution],
-                  ] as const
-                ).map(([label, text]) =>
-                  text ? (
-                    <div key={label}>
-                      <dt className="text-xs font-semibold uppercase tracking-wider text-accent">{label}</dt>
-                      <dd className="mt-1 leading-relaxed text-muted">{text}</dd>
-                    </div>
-                  ) : null,
-                )}
-              </dl>
+              <>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{c.problem}</p>
+                <p className="mt-3 text-sm leading-relaxed">
+                  <span className="font-semibold text-accent">Fix:</span> {c.solution}
+                </p>
+              </>
             )}
           </section>
         ))}
       </div>
 
-      <H2>Results and what's next</H2>
-      <p className="mt-4 leading-relaxed text-muted">
+      <H2>Results</H2>
+      <dl className="mt-6 grid grid-cols-2 gap-6 rounded-2xl border border-line bg-panel p-6 sm:grid-cols-4">
+        {stats.map((stat) => (
+          <div key={stat.label} className="flex flex-col gap-1">
+            <dt className="text-sm leading-snug text-muted">{stat.label}</dt>
+            <dd className="order-first whitespace-nowrap font-display text-3xl font-bold tracking-tight text-accent">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-6 leading-relaxed text-muted">
         The platform is the group's day-to-day system. It holds 101 members, and 9 to 10 of the 13 leaders use it
-        themselves in a typical month, mostly without needing help. Since invoicing moved into the app, it has issued over 1,600 invoices
+        themselves in a typical month, mostly without needing help. Since invoicing moved into the app, it has issued over 1,600 receipts
         (1,215 so far in 2026, up from 386 in 2025) and matched about 900 bank transactions to them. The only running
         cost is the server's power draw, an estimated €1.50–3 a month.
       </p>
-      <p className="mt-6 leading-relaxed text-muted">Planned next:</p>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-muted marker:text-accent-bright">
+      <H2>What's next</H2>
+      <ul className="mt-4 list-disc space-y-2 pl-5 text-muted marker:text-accent-bright">
         {next.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
 
-      {/* TODO: add 2–3 screenshots with fake data only (put them in /public/projects/grupo-260/) */}
     </article>
   );
 }
