@@ -46,7 +46,7 @@ const features = [
 const decisions = [
   {
     title: "Next.js in front of the Express API",
-    why: "The API is large, so the frontend moved first. Server Actions sit in front of the API, keeping secrets and session data on the server while endpoints move over",
+    why: "The API is large, so the frontend moved first. Server Actions sit in front of the API, keeping secrets and session data on the server while endpoints move over.",
     tradeoff: "Two server layers to maintain until the migration is done.",
   },
   {
@@ -282,7 +282,7 @@ function ScreenshotGallery() {
 // Headline figures for the results section (as of November 2026).
 const stats = [
   { value: "101", label: "members" },
-  { value: "9-10", label: "of 13 leaders active each month" },
+  { value: "9–10", label: "of 13 leaders active each month" },
   { value: "1,600+", label: "receipts issued" },
   { value: "~900", label: "bank transactions matched" },
 ];

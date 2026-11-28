@@ -34,7 +34,7 @@ export function ArchitectureDiagram() {
   return (
     <figure className="my-10">
       <svg
-        viewBox="0 0 760 464"
+        viewBox="0 0 760 488"
         role="img"
         aria-label="Architecture: one home server runs the whole platform"
         className="h-auto w-full font-sans"
@@ -45,14 +45,14 @@ export function ArchitectureDiagram() {
           </marker>
         </defs>
 
-        <rect x={24} y={128} width={712} height={312} rx={10} className="fill-panel stroke-line" />
-        <text x={40} y={152} fontSize={13} fontWeight={600} className="fill-muted font-display">
+        <rect x={24} y={128} width={712} height={336} rx={10} className="fill-panel stroke-line" />
+        <text x={40} y={446} fontSize={13} fontWeight={600} className="fill-muted font-display">
           ZimaBoard 2 home server · Docker Swarm
         </text>
 
         <g className="fill-none stroke-muted/70" strokeWidth={1.25}>
-          <path d={`M${col.a + W} ${row.top + 28}H${col.b}`} markerEnd={arrow} />
-          <path d={`M${mid.b} ${row.top + H}V${row.one}`} markerEnd={arrow} />
+          <path d={`M${col.a + W} ${row.top + 28}H${col.b}`} markerEnd={arrow} strokeDasharray="4 4" />
+          <path d={`M${mid.a} ${row.top + H}V${row.one + 28}H${col.b}`} markerEnd={arrow} />
           <path d={`M${mid.c} ${row.top + H}V${row.one}`} markerEnd={arrow} />
           <path d={`M${mid.b} ${row.one + H}V${row.two}`} markerEnd={arrow} />
           <path d={`M${mid.b} ${row.two + H}V${row.three}`} markerEnd={arrow} />
@@ -62,10 +62,9 @@ export function ArchitectureDiagram() {
         </g>
 
         <Box x={col.a} y={row.top} name="Browser" body="group leaders and members" />
-        <Box x={col.b} y={row.top} name="Cloudflare" body="in front of the site" />
+        <Box x={col.b} y={row.top} name="Cloudflare DNS" body="points to a DuckDNS name" />
         <Box x={col.c} y={row.top} name="GitHub" body="source and Actions" />
 
-        <Box x={col.a} y={row.one} name="DuckDNS updater" body="minimal Alpine container" />
         <Box x={col.b} y={row.one} name="Nginx" body="reverse proxy, HTTP/2" />
         <Box x={col.c} y={row.one} name="Actions runners" body="2 self-hosted services" />
 
@@ -75,12 +74,15 @@ export function ArchitectureDiagram() {
         <Box x={col.b} y={row.three} name="Node.js backend" body="Express API, BullMQ jobs" />
         <Box x={col.c} y={row.three} name="Redis" body="queues, token revocation" />
 
+        <text x={col.a + W + 12} y={row.top + 20} fontSize={11.5} className="fill-muted">lookup</text>
+        <text x={mid.a + 10} y={row.one + 20} fontSize={11.5} className="fill-muted">HTTPS</text>
         <text x={mid.c + 10} y={144} fontSize={11.5} className="fill-muted">push</text>
         <text x={mid.c + 10} y={252} fontSize={11.5} className="fill-muted">deploys</text>
       </svg>
       <figcaption className="mt-3 text-sm text-muted">
-        Everything runs on one ZimaBoard 2, with Nginx on the host in front of the containers. A push to GitHub
-        triggers the self-hosted runners, which build and deploy the app in place.
+        Everything runs on one ZimaBoard 2, with Nginx on the host in front of the containers. The address resolves
+        through the association&apos;s Cloudflare record to a DuckDNS name, which a small container keeps pointed at
+        the home IP. A push to GitHub triggers the self-hosted runners, which build and deploy the app in place.
       </figcaption>
     </figure>
   );
