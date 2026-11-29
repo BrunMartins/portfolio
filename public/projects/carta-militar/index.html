@@ -1,0 +1,1659 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GPX · Carta Militar 1:25000</title>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+    <script src="https://unpkg.com/proj4@2.23.0/dist/proj4.js"></script>
+    <script src="https://unpkg.com/mgrs@2.2.0/dist/mgrs.min.js"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;600;700&display=swap");
+      :root {
+        --bg: #0e1117;
+        --surface: #161b24;
+        --border: #2a3245;
+        --accent: #c8a84b;
+        --accent2: #5bc8af;
+        --text: #d4dbe8;
+        --muted: #6b7a99;
+        --danger: #e63946;
+        --RL: 38px;
+        --RB: 28px;
+        --CB: 22px;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Barlow Condensed", sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 7px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        position: relative;
+        z-index: 9999;
+      }
+      .logo {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 13px;
+        color: var(--accent);
+        letter-spacing: 2px;
+        white-space: nowrap;
+      }
+      .logo span {
+        color: var(--muted);
+      }
+      .sep {
+        width: 1px;
+        height: 26px;
+        background: var(--border);
+        flex-shrink: 0;
+      }
+      .dz {
+        flex: 1;
+        min-width: 140px;
+        border: 1.5px dashed var(--border);
+        border-radius: 4px;
+        padding: 4px 10px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          background 0.2s;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .dz:hover,
+      .dz.over {
+        border-color: var(--accent);
+        background: rgba(200, 168, 75, 0.06);
+        color: var(--accent);
+      }
+      .dz .fn {
+        color: var(--accent2);
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      input[type="file"] {
+        display: none;
+      }
+      .stats {
+        display: flex;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .stat {
+        text-align: right;
+        line-height: 1.2;
+      }
+      .sl {
+        font-size: 9px;
+        color: var(--muted);
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+      }
+      .sv {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        color: var(--accent2);
+      }
+      .btn {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--text);
+        font-family: "Barlow Condensed", sans-serif;
+        font-size: 12px;
+        letter-spacing: 1px;
+        padding: 4px 9px;
+        border-radius: 3px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.2s;
+        flex-shrink: 0;
+      }
+      .btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: rgba(200, 168, 75, 0.08);
+      }
+      .btn.on {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: rgba(200, 168, 75, 0.12);
+      }
+      .btn.p {
+        border-color: var(--accent2);
+        color: var(--accent2);
+      }
+      .btn.p:hover {
+        background: rgba(91, 200, 175, 0.12);
+      }
+      .btn.d:hover {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+
+      #gpanel {
+        display: none;
+        position: fixed;
+        top: 50px;
+        right: 12px;
+        z-index: 99999;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 14px;
+        width: 262px;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+      }
+      #gpanel h3 {
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: var(--muted);
+        margin-bottom: 10px;
+        text-transform: uppercase;
+      }
+      #gpanel label {
+        font-size: 10px;
+        color: var(--muted);
+        display: block;
+        margin-bottom: 2px;
+        margin-top: 7px;
+        letter-spacing: 1px;
+      }
+      #gpanel input {
+        width: 100%;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        padding: 4px 8px;
+        border-radius: 3px;
+        outline: none;
+      }
+      #gpanel input:focus {
+        border-color: var(--accent);
+      }
+      #gpanel .hint {
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: 8px;
+        line-height: 1.5;
+      }
+      #gpanel .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      /* CSS grid layout — guarantees #map has real pixel dimensions */
+      #wrap {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: var(--RL) 1fr;
+        grid-template-rows: 1fr var(--RB) var(--CB);
+        position: relative;
+      }
+
+      #map {
+        grid-column: 2;
+        grid-row: 1;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .leaflet-container {
+        background: #ddd8cc;
+      }
+
+      #rl {
+        grid-column: 1;
+        grid-row: 1;
+        background: #fff;
+        border-right: 1px solid #bbb;
+        overflow: hidden;
+        position: relative;
+        pointer-events: none;
+      }
+      #rc {
+        grid-column: 1;
+        grid-row: 2;
+        background: #fff;
+        border-right: 1px solid #bbb;
+        border-top: 1px solid #bbb;
+        pointer-events: none;
+      }
+      #rb {
+        grid-column: 2;
+        grid-row: 2;
+        background: #fff;
+        border-top: 1px solid #bbb;
+        overflow: hidden;
+        position: relative;
+        pointer-events: none;
+      }
+      .cbar {
+        grid-column: 1/3;
+        grid-row: 3;
+        background: rgba(14, 17, 23, 0.93);
+        border-top: 1px solid var(--border);
+        padding: 3px 12px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 11px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        pointer-events: none;
+
+        @media screen and (max-width: 548px) {
+          grid-row: 3 / 5;
+        }
+      }
+      .cbar span {
+        color: var(--accent2);
+      }
+
+      /* ruler tick labels */
+      .rtick {
+        position: absolute;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 12px;
+        color: #333;
+        white-space: nowrap;
+        pointer-events: none;
+        line-height: 1;
+      }
+      .rtick.maj {
+        font-weight: bold;
+        color: #000;
+      }
+
+      /* absolute overlays — positioned relative to #map via JS offsets */
+      .empty {
+        position: absolute;
+        pointer-events: none;
+        z-index: 500;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+      }
+      .empty h2 {
+        font-size: 18px;
+        font-weight: 300;
+        letter-spacing: 3px;
+        color: var(--muted);
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+      .empty p {
+        font-size: 12px;
+        color: #3a4560;
+        letter-spacing: 1px;
+      }
+      #pf {
+        position: absolute;
+        pointer-events: none;
+        z-index: 700;
+        display: none;
+        border: 2px dashed rgba(20, 100, 200, 0.9);
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28);
+      }
+      #pfl {
+        position: absolute;
+        pointer-events: none;
+        z-index: 701;
+        display: none;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 10px;
+        color: #1464c8;
+        letter-spacing: 2px;
+        white-space: nowrap;
+      }
+      #dr {
+        position: absolute;
+        border: 2px solid rgba(20, 100, 200, 0.85);
+        background: rgba(20, 100, 200, 0.07);
+        pointer-events: none;
+        z-index: 750;
+        display: none;
+      }
+
+      /* Info card for the selected point. Lives in #wrap (above the grid SVG),
+         positioned from the point's screen position on every map move. */
+      .info {
+        position: absolute;
+        z-index: 760;
+        transform: translate(-50%, calc(-100% - 16px));
+        background: #fff;
+        color: #222;
+        border-radius: 6px;
+        padding: 8px 28px 8px 10px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        white-space: nowrap;
+      }
+      .info::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -6px;
+        transform: translateX(-50%) rotate(45deg);
+        width: 12px;
+        height: 12px;
+        background: #fff;
+      }
+      .info-title {
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .info-x {
+        position: absolute;
+        top: 4px;
+        right: 6px;
+        border: 0;
+        background: none;
+        font-size: 16px;
+        line-height: 1;
+        color: #888;
+        cursor: pointer;
+      }
+      .info-x:hover {
+        color: #222;
+      }
+
+      .draw-mode #map {
+        cursor: crosshair !important;
+      }
+
+      @media print {
+        @page {
+          size: A4 landscape;
+          margin: 0;
+        }
+        header,
+        .cbar,
+        .info,
+        #pf,
+        #pfl {
+          display: none !important;
+        }
+        #wrap {
+          display: grid !important;
+          position: fixed !important;
+          inset: 0 !important;
+        }
+        #map {
+          width: 100% !important;
+          height: 100% !important;
+          overflow: visible !important;
+        }
+        .leaflet-container {
+          background: #fff !important;
+        }
+        .leaflet-popup-content {
+          width: 330px !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo">GPX<span>/</span>CM</div>
+      <div class="sep"></div>
+      <div class="dz" id="dz">
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span id="dlbl">Carregar ficheiro GPX</span
+        ><span class="fn" id="dfn"></span>
+        <input type="file" id="fi" accept=".gpx" />
+      </div>
+      <div class="stats" id="stats" style="display: none">
+        <div class="stat">
+          <div class="sl">Dist.</div>
+          <div class="sv" id="sDist">—</div>
+        </div>
+        <div class="stat">
+          <div class="sl">Pts</div>
+          <div class="sv" id="sPts">—</div>
+        </div>
+        <div class="stat">
+          <div class="sl">Wpts</div>
+          <div class="sv" id="sWpts">—</div>
+        </div>
+      </div>
+      <div class="sep"></div>
+      <button class="btn on" id="btnGrid">Quadrícula</button>
+      <div class="sep"></div>
+      <button class="btn scbtn" data-idx="0">1:25k</button>
+      <button class="btn scbtn" data-idx="1">1:50k</button>
+      <button class="btn scbtn" data-idx="2">1:250k</button>
+      <button class="btn scbtn" data-idx="3">1:500k</button>
+      <button class="btn" id="btnFit" style="display: none">
+        ⊞ Centrar Rota
+      </button>
+      <div class="sep"></div>
+      <button class="btn" id="btnMGRSPrec">1m</button>
+      <div class="sep"></div>
+      <button class="btn" id="btnGoto">⌖ Ir para Ponto</button>
+      <button class="btn" id="btnDraw">✏ Desenhar Área</button>
+      <button class="btn d" id="btnClr" style="display: none">✕ Área</button>
+      <button class="btn p" id="btnPrint" style="display: none">
+        ⎙ Imprimir A4
+      </button>
+    </header>
+
+    <div id="gpanel">
+      <h3>Ir para Coordenadas</h3>
+      <div class="row" style="margin-top: 0; margin-bottom: 6px">
+        <button class="btn on" id="btnModeGPS" style="flex: 1; font-size: 11px">
+          GPS
+        </button>
+        <button class="btn" id="btnModeMGRS" style="flex: 1; font-size: 11px">
+          MGRS
+        </button>
+      </div>
+      <div id="gpsInputs">
+        <label>Coordenadas</label
+        ><input
+          id="iLatLon"
+          type="text"
+          placeholder="ex: 41.854615, -6.918832"
+        />
+        <p class="hint">
+          Aceita: decimal (lat, lon) ou DMS (41° 51' 16&quot; N, 6° 55' 6&quot;
+          W)
+        </p>
+      </div>
+      <div id="mgrsInputs" style="display: none">
+        <label>MGRS</label
+        ><input id="iMGRS" type="text" placeholder="ex: 29T NE 12345 67890" />
+        <p class="hint">
+          Formato: zona banda quadrícula easting northing<br />ex:
+          29TNE1234567890
+        </p>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnGotoApply" style="flex: 1">Ir</button>
+        <button class="btn d" id="btnGotoClose" style="flex: 1">Fechar</button>
+      </div>
+    </div>
+
+    <div id="wrap">
+      <div id="rl"></div>
+      <div id="rc"></div>
+      <div id="rb"></div>
+      <div id="map"></div>
+      <div id="pf"></div>
+      <div id="pfl">ÁREA A4 · 1:25 000</div>
+      <div id="dr"></div>
+      <div class="cbar">
+        <div>MGRS: <span id="cMGRS">—</span></div>
+        <div>E: <span id="cE">—</span></div>
+        <div>N: <span id="cN">—</span></div>
+        <div>WGS84: <span id="cLL">—</span></div>
+      </div>
+    </div>
+
+    <script>
+      // ═══════════════════════════════════════════════
+      // UTM / MGRS (WGS84) — via the proj4 and mgrs libraries
+      // proj4 and mgrs take [lon, lat]; Leaflet uses [lat, lon].
+      // ═══════════════════════════════════════════════
+      // One proj4 converter per zone + hemisphere, built on first use. Building
+      // it parses the projection definition, so reuse matters: the grid calls
+      // these functions hundreds of times per redraw.
+      const utmConverters = {};
+      function utmConverter(zone, northern) {
+        const key = zone + (northern ? "N" : "S");
+        return (utmConverters[key] ??= proj4(
+          "WGS84",
+          `+proj=utm +zone=${zone}${northern ? "" : " +south"} +datum=WGS84 +units=m +no_defs`,
+        ));
+      }
+      // Lat/lon → UTM in the given zone (default: the point's own zone)
+      function toUTM(latD, lonD, zone = utmZone(lonD), northern = latD >= 0) {
+        const [E, N] = utmConverter(zone, northern).forward([lonD, latD]);
+        return { zone, E: Math.round(E), N: Math.round(N) };
+      }
+      function fromUTM(zone, E, N, northern) {
+        const [lon, lat] = utmConverter(zone, northern).inverse([E, N]);
+        return { lat, lon };
+      }
+      // "29SMC8922776051" → "29S MC 89227 76051"
+      function toMGRS(latD, lonD, digits = 5) {
+        const ref = mgrs.forward([lonD, latD], digits);
+        const m = ref.match(/^(\d{1,2}[A-Z])([A-Z]{2})(\d*)$/);
+        if (!m) return ref;
+        const half = m[3].length / 2;
+        return `${m[1]} ${m[2]} ${m[3].slice(0, half)} ${m[3].slice(half)}`;
+      }
+      function parseMGRS(s) {
+        try {
+          const [lon, lat] = mgrs.toPoint(s.replace(/\s+/g, "").toUpperCase());
+          return { lat, lon };
+        } catch {
+          return null;
+        }
+      }
+
+      // ═══════════════════════════════════════════════
+      // ALL STATE — declared at top to avoid TDZ errors
+      // ═══════════════════════════════════════════════
+      // Scales: always 4 cm per grid square — spacing in metres follows from scale
+      const SCALE_DEFS = [
+        { scale: 25000, spacing: 1000, label: "1:25k" },
+        { scale: 50000, spacing: 2000, label: "1:50k" },
+        { scale: 250000, spacing: 10000, label: "1:250k" },
+        { scale: 500000, spacing: 20000, label: "1:500k" },
+      ];
+      let currentScaleIdx = 2; // default 1:250k
+      // Exact Leaflet zoom for a given map scale at a given latitude
+      // 1 CSS px = 0.0254/96 m  →  ground_res = scale×0.0254/96
+
+      var ua = navigator.userAgent.toLowerCase();
+      var isAndroid = ua.indexOf("android") > -1;
+
+      function scaleToZoom(scale, lat) {
+        const g = (scale * 0.0254) / 96;
+        return Math.log2(
+          (Math.cos((lat * Math.PI) / 180) * 2 * Math.PI * 6378137) / (256 * g),
+        );
+      }
+
+      function getSpacing() {
+        return SCALE_DEFS[currentScaleIdx].spacing;
+      }
+
+      const A4W = 6675,
+        A4H = 4700,
+        A4R = A4W / A4H;
+
+      let gridOn = true;
+      let gridSvg; // SVG overlay — grid drawn as straight screen-space lines
+      let _updatingBearing = false; // re-entrancy guard: setBearing fires moveend, must not loop
+      let trkLyr = null,
+        wptLyr = null,
+        gpxCoords = [];
+      let printArea = null;
+      let drawing = false,
+        dStart = null;
+
+      // DOM refs
+      const rulerL = document.getElementById("rl");
+      const rulerB = document.getElementById("rb");
+      const pfEl = document.getElementById("pf");
+      const pflEl = document.getElementById("pfl");
+      const drEl = document.getElementById("dr");
+      const gpanel = document.getElementById("gpanel");
+      const mapEl = document.getElementById("map");
+      const wrapEl = document.getElementById("wrap");
+
+      let latestTouchEvent;
+
+      function debugEventListener(e) {
+        console.debug(e);
+      }
+
+      // ═══════════════════════════════════════════════
+      // MAP
+      // ═══════════════════════════════════════════════
+      const canvasRend = L.canvas({ padding: 0.5 });
+      const map = L.map("map", {
+        // center: [39.5, -8],
+        center: [38.634432, -9.0944067], // Center in the scout headquarters
+        zoom: scaleToZoom(250000, 39.5),
+        zoomControl: false,
+        zoomSnap: 0,
+        rotate: true,
+        bearing: 0,
+        renderer: canvasRend,
+      });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution:
+          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        subdomains: "abc",
+        maxZoom: 19,
+      }).addTo(map);
+
+      // SVG overlay for the grid — straight lines in screen space so the grid is
+      // always perfectly horizontal/vertical regardless of grid convergence.
+      gridSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      gridSvg.style.cssText =
+        "position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:400;overflow:visible;";
+      mapEl.appendChild(gridSvg);
+
+      // UTM zone helpers
+      function utmZone(lonD) {
+        return Math.floor((lonD + 180) / 6) + 1;
+      }
+      function utmLon0(zone) {
+        return (zone - 1) * 6 - 180 + 3;
+      } // central meridian °
+
+      // Grid convergence for UTM zone containing lon
+      function gridConvergence(lat, lon) {
+        const lon0 = utmLon0(utmZone(lon));
+        const dL = ((lon - lon0) * Math.PI) / 180;
+        return (
+          (Math.atan(Math.tan(dL) * Math.sin((lat * Math.PI) / 180)) * 180) /
+          Math.PI
+        );
+      }
+
+      // Per-zone toGrid / fromGrid wrappers (UTM WGS84). Near a zone boundary a
+      // point would normally land in the neighbouring zone, so the zone is forced.
+      function makeZoneFns(zone, northern) {
+        function toGrid(latD, lonD) {
+          const u = toUTM(latD, lonD, zone, northern);
+          return { E: u.E, N: u.N };
+        }
+        function fromGrid(E, N) {
+          return fromUTM(zone, E, N, northern);
+        }
+        return { toGrid, fromGrid };
+      }
+
+      // ═══════════════════════════════════════════════
+      // GRID — straight SVG lines in screen space
+      // Each TM grid line is rendered as the straight segment connecting the two
+      // points where it crosses the viewport boundary (top↔bottom or left↔right).
+      // Binary search along the TM axis finds those exact crossing points.
+      // ═══════════════════════════════════════════════
+      function buildGrid() {
+        while (gridSvg.firstChild) gridSvg.removeChild(gridSvg.firstChild);
+
+        if (!gridOn) {
+          updateRulers();
+          return;
+        }
+
+        const W = mapEl.offsetWidth,
+          H = mapEl.offsetHeight;
+        const b = map.getBounds(),
+          sw = b.getSouthWest(),
+          ne = b.getNorthEast();
+        const mid_lat = (sw.lat + ne.lat) / 2,
+          mid_lon = (sw.lng + ne.lng) / 2;
+        const northern = mid_lat >= 0;
+        const sp = getSpacing(),
+          major_sp = sp * 10;
+
+        // Determine all UTM zones visible in viewport
+        const zoneW = utmZone(sw.lng),
+          zoneE = utmZone(ne.lng);
+        const zones = [];
+        for (let z = zoneW; z <= zoneE; z++) zones.push(z);
+
+        // The primary zone (center) drives the rulers and bearing
+        const primaryZone = utmZone(mid_lon);
+
+        function svgLine(x1, y1, x2, y2, major) {
+          const ln = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line",
+          );
+          ln.setAttribute("x1", x1);
+          ln.setAttribute("y1", y1);
+          ln.setAttribute("x2", x2);
+          ln.setAttribute("y2", y2);
+          ln.setAttribute("stroke", "#000");
+          ln.setAttribute("stroke-width", major ? 2 : 1);
+          ln.setAttribute("stroke-opacity", major ? 0.8 : 0.4);
+          gridSvg.appendChild(ln);
+        }
+
+        let rulerSX, rulerSY, rulerELo, rulerEHi, rulerNLo, rulerNHi;
+
+        for (const zone of zones) {
+          const { toGrid, fromGrid } = makeZoneFns(zone, northern);
+
+          const samps = [
+            toGrid(sw.lat, sw.lng),
+            toGrid(ne.lat, ne.lng),
+            toGrid(sw.lat, ne.lng),
+            toGrid(ne.lat, sw.lng),
+            toGrid(mid_lat, sw.lng),
+            toGrid(mid_lat, ne.lng),
+            toGrid(sw.lat, mid_lon),
+            toGrid(ne.lat, mid_lon),
+          ];
+          const eArr = samps.map((s) => s.E),
+            nArr = samps.map((s) => s.N);
+          const eLo = Math.floor(Math.min(...eArr) / sp) * sp - sp;
+          const eHi = Math.ceil(Math.max(...eArr) / sp) * sp + sp;
+          const nLo = Math.floor(Math.min(...nArr) / sp) * sp - sp;
+          const nHi = Math.ceil(Math.max(...nArr) / sp) * sp + sp;
+
+          // UTM easting is bounded 100k–900k; clip to valid range
+          const eLoC = Math.max(eLo, 100000),
+            eHiC = Math.min(eHi, 900000);
+
+          // Screen X of constant-E line where it crosses screen Y = ty
+          function sX(e, ty) {
+            let lo = nLo,
+              hi = nHi;
+            for (let i = 0; i < 24; i++) {
+              const mid = (lo + hi) / 2;
+              const ll = fromGrid(e, mid);
+              if (map.latLngToContainerPoint([ll.lat, ll.lon]).y > ty) lo = mid;
+              else hi = mid;
+            }
+            const ll = fromGrid(e, (lo + hi) / 2);
+            return map.latLngToContainerPoint([ll.lat, ll.lon]).x;
+          }
+          // Screen Y of constant-N line where it crosses screen X = tx
+          function sY(n, tx) {
+            let lo = eLoC,
+              hi = eHiC;
+            for (let i = 0; i < 24; i++) {
+              const mid = (lo + hi) / 2;
+              const ll = fromGrid(mid, n);
+              if (map.latLngToContainerPoint([ll.lat, ll.lon]).x < tx) lo = mid;
+              else hi = mid;
+            }
+            const ll = fromGrid((lo + hi) / 2, n);
+            return map.latLngToContainerPoint([ll.lat, ll.lon]).y;
+          }
+
+          // Vertical lines (constant E): top → bottom
+          for (let e = eLoC; e <= eHiC; e += sp) {
+            const major = Math.round(e) % major_sp === 0;
+            const x1 = sX(e, 0),
+              x2 = sX(e, H);
+            if (x1 < -30 && x2 < -30) continue;
+            if (x1 > W + 30 && x2 > W + 30) continue;
+            svgLine(x1, 0, x2, H, major);
+          }
+          // Horizontal lines (constant N): left → right
+          for (let n = nLo; n <= nHi; n += sp) {
+            const major = Math.round(n) % major_sp === 0;
+            const y1 = sY(n, 0),
+              y2 = sY(n, W);
+            if (y1 < -30 && y2 < -30) continue;
+            if (y1 > H + 30 && y2 > H + 30) continue;
+            svgLine(0, y1, W, y2, major);
+          }
+
+          if (zone === primaryZone) {
+            rulerSX = sX;
+            rulerSY = sY;
+            rulerELo = eLoC;
+            rulerEHi = eHiC;
+            rulerNLo = nLo;
+            rulerNHi = nHi;
+          }
+        }
+
+        updateRulers(rulerELo, rulerEHi, rulerNLo, rulerNHi, rulerSX, rulerSY);
+        updatePrintFrame();
+      }
+
+      // Live grid redraw during pan — throttled to one rAF per frame
+      let _gridRafPending = false;
+      map.on("move", () => {
+        if (_updatingBearing) return;
+        if (_gridRafPending) return;
+        _gridRafPending = true;
+        requestAnimationFrame(() => {
+          _gridRafPending = false;
+          buildGrid();
+        });
+      });
+
+      map.on("moveend", () => {
+        if (_updatingBearing) return; // setBearing fires moveend — skip to avoid loop
+        _updatingBearing = true;
+        const c = map.getCenter();
+        map.setBearing(-gridConvergence(c.lat, c.lng)); // fires moveend; handler returns early above
+        _updatingBearing = false;
+        buildGrid(); // draw with new bearing already applied
+      }); // zoomend is handled by the scale lock (calls buildGrid there)
+      window.addEventListener("resize", () => {
+        map.invalidateSize();
+        buildGrid();
+      });
+
+      window.addEventListener("DOMContentLoaded", () => {
+        if (isAndroid) {
+          document.getElementById("btnDraw").style.display = "none";
+        }
+      });
+
+      // ═══════════════════════════════════════════════
+      // RULERS — labels aligned to grid lines
+      // Key: use map.latLngToContainerPoint() which gives coords
+      // relative to the Leaflet container (#map). The rulers
+      // are siblings of #map in the grid, so their pixel offset
+      // is obtained via getBoundingClientRect() difference.
+      // ═══════════════════════════════════════════════
+      function updateRulers(eLo, eHi, nLo, nHi, sX, sY) {
+        if (eLo === undefined) return;
+        const W = mapEl.offsetWidth,
+          H = mapEl.offsetHeight;
+        const sp = getSpacing(),
+          major_sp = sp * 10;
+
+        // ── Bottom ruler: eastings — tick where each E line crosses the bottom edge ──
+        rulerB.innerHTML = "";
+        for (let e = eLo; e <= eHi; e += sp) {
+          const major = Math.round(e) % major_sp === 0;
+          const sx = Math.round(sX(e, H));
+          if (sx < -30 || sx > W + 30) continue;
+          const km = Math.round(e / 1000)
+            .toString()
+            .padStart(3, "0");
+          const prefix = km.slice(0, -2),
+            body = km.slice(-2);
+          const tk = document.createElement("div");
+          tk.style.cssText = `position:absolute;left:${sx}px;top:0;width:${major ? 2 : 1}px;height:${major ? 12 : 7}px;background:${major ? "#000" : "#aaa"};transform:translateX(-50%);`;
+          rulerB.appendChild(tk);
+          const lb = document.createElement("div");
+          lb.className = "rtick" + (major ? " maj" : "");
+          lb.innerHTML = prefix
+            ? `<span style="font-size:10px;opacity:0.75">${prefix}</span>${body}`
+            : body;
+          lb.style.left = sx + "px";
+          lb.style.top = "12px";
+          lb.style.transform = "translateX(-50%)";
+          rulerB.appendChild(lb);
+        }
+
+        // ── Left ruler: northings — tick where each N line crosses the left edge ──
+        rulerL.innerHTML = "";
+        for (let n = nLo; n <= nHi; n += sp) {
+          const major = Math.round(n) % major_sp === 0;
+          const sy = Math.round(sY(n, 0));
+          if (sy < -30 || sy > H + 30) continue;
+          const km = Math.round(n / 1000)
+            .toString()
+            .padStart(3, "0");
+          const prefix = km.slice(0, -2),
+            body = km.slice(-2);
+          const tk = document.createElement("div");
+          tk.style.cssText = `position:absolute;right:0;top:${sy}px;height:${major ? 2 : 1}px;width:${major ? 12 : 7}px;background:${major ? "#000" : "#aaa"};transform:translateY(-50%);`;
+          rulerL.appendChild(tk);
+          const lb = document.createElement("div");
+          lb.className = "rtick" + (major ? " maj" : "");
+          lb.innerHTML = prefix
+            ? `<span style="font-size:10px;opacity:0.75">${prefix}</span>${body}`
+            : body;
+          lb.style.cssText += `right:12px;top:${sy}px;transform:translateY(-50%) rotate(-90deg);transform-origin:center center;`;
+          rulerL.appendChild(lb);
+        }
+      }
+
+      document.getElementById("btnGrid").addEventListener("click", function () {
+        gridOn = !gridOn;
+        this.classList.toggle("on", gridOn);
+        buildGrid();
+      });
+
+      // ═══════════════════════════════════════════════
+      // GPX
+      // ═══════════════════════════════════════════════
+      function hav(la1, lo1, la2, lo2) {
+        const R = 6371000,
+          dLa = ((la2 - la1) * Math.PI) / 180,
+          dLo = ((lo2 - lo1) * Math.PI) / 180;
+        const a =
+          Math.sin(dLa / 2) ** 2 +
+          Math.cos((la1 * Math.PI) / 180) *
+            Math.cos((la2 * Math.PI) / 180) *
+            Math.sin(dLo / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function parseGPX(txt) {
+        const doc = new DOMParser().parseFromString(txt, "application/xml");
+        const all = [
+          ...doc.querySelectorAll("trkpt"),
+          ...doc.querySelectorAll("rtept"),
+        ];
+        const coords = [],
+          wpts = [];
+        let d = 0;
+        all.forEach((pt, i) => {
+          const la = parseFloat(pt.getAttribute("lat")),
+            lo = parseFloat(pt.getAttribute("lon"));
+          coords.push([la, lo]);
+          if (i > 0) d += hav(coords[i - 1][0], coords[i - 1][1], la, lo);
+        });
+        doc.querySelectorAll("wpt").forEach((w) => {
+          wpts.push({
+            lat: parseFloat(w.getAttribute("lat")),
+            lon: parseFloat(w.getAttribute("lon")),
+            name: w.querySelector("name")?.textContent || "",
+          });
+        });
+        return { coords, wpts, d };
+      }
+
+      function dotIcon(c) {
+        return L.divIcon({
+          className: "",
+          html: `<div style="width:10px;height:10px;background:${c};border:2px solid #fff;border-radius:50%;box-shadow:0 0 4px rgba(0,0,0,.4)"></div>`,
+          iconSize: [10, 10],
+          iconAnchor: [5, 5],
+        });
+      }
+
+      function loadGPX(txt, name) {
+        try {
+          const { coords, wpts, d } = parseGPX(txt);
+          clearSelection();
+          if (trkLyr) map.removeLayer(trkLyr);
+          if (wptLyr) map.removeLayer(wptLyr);
+          trkLyr = L.layerGroup();
+          wptLyr = L.layerGroup();
+          gpxCoords = coords;
+          if (coords.length) {
+            L.polyline(coords, {
+              color: "#e63946",
+              weight: 2.5,
+              opacity: 0.9,
+            }).addTo(trkLyr);
+            selectableMarker(coords[0], dotIcon("#2a9d8f"), "Início").addTo(trkLyr);
+            selectableMarker(
+              coords[coords.length - 1],
+              dotIcon("#e63946"),
+              "Fim",
+            ).addTo(trkLyr);
+          }
+          wpts.forEach((w) => {
+            const ic = L.divIcon({
+              className: "",
+              html: `<div style="width:8px;height:8px;background:#e9c46a;border:2px solid #555;border-radius:50%"></div>`,
+              iconSize: [8, 8],
+              iconAnchor: [4, 4],
+            });
+            selectableMarker([w.lat, w.lon], ic, w.name || "Waypoint").addTo(wptLyr);
+          });
+          trkLyr.addTo(map);
+          wptLyr.addTo(map);
+          const all = [...coords, ...wpts.map((w) => [w.lat, w.lon])];
+          if (all.length)
+            map.fitBounds(L.latLngBounds(all), { padding: [40, 40] });
+          document.getElementById("sDist").textContent =
+            (d / 1000).toFixed(2) + " km";
+          document.getElementById("sPts").textContent = coords.length;
+          document.getElementById("sWpts").textContent = wpts.length;
+          document.getElementById("stats").style.display = "flex";
+
+          document.getElementById("dfn").textContent = name;
+          document.getElementById("dlbl").textContent = "";
+          document.getElementById("btnFit").style.display = "";
+        } catch (e) {
+          alert("Erro GPX: " + e.message);
+        }
+      }
+
+      const dz = document.getElementById("dz"),
+        fi = document.getElementById("fi");
+      dz.addEventListener("click", () => fi.click());
+      fi.addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = (ev) => loadGPX(ev.target.result, f.name);
+        r.readAsText(f);
+        fi.value = "";
+      });
+      dz.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dz.classList.add("over");
+      });
+      dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+      dz.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dz.classList.remove("over");
+        const f = e.dataTransfer.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = (ev) => loadGPX(ev.target.result, f.name);
+        r.readAsText(f);
+      });
+
+      document.getElementById("btnFit").addEventListener("click", () => {
+        if (gpxCoords.length)
+          map.fitBounds(L.latLngBounds(gpxCoords), { padding: [40, 40] });
+      });
+
+      // ═══════════════════════════════════════════════
+      // PRINT AREA
+      // ═══════════════════════════════════════════════
+      function paFromGrid(E, N) {
+        // Convert print-area UTM coordinate back to lat/lon using stored zone
+        if (!printArea) return { lat: 0, lon: 0 };
+        return fromUTM(printArea.zone, E, N, printArea.northern);
+      }
+
+      function updatePrintFrame() {
+        if (!printArea) {
+          pfEl.style.display = "none";
+          pflEl.style.display = "none";
+          return;
+        }
+        const { eMin, eMax, nMin, nMax } = printArea;
+        const swW = paFromGrid(eMin, nMin),
+          neW = paFromGrid(eMax, nMax);
+        const sw = map.latLngToContainerPoint([swW.lat, swW.lon]);
+        const ne = map.latLngToContainerPoint([neW.lat, neW.lon]);
+        // container coords are relative to #map; overlays are in #wrap so add ruler offset
+        const rlW = rulerL.offsetWidth;
+        const x = Math.min(sw.x, ne.x) + rlW,
+          y = Math.min(sw.y, ne.y);
+        const w = Math.abs(ne.x - sw.x),
+          h = Math.abs(sw.y - ne.y);
+        pfEl.style.cssText = `display:block;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:2px dashed rgba(20,100,200,.9);pointer-events:none;z-index:700;box-shadow:0 0 0 9999px rgba(0,0,0,.28);`;
+        pflEl.style.cssText = `display:block;position:absolute;left:${x + w / 2}px;top:${Math.max(y - 20, 2)}px;transform:translateX(-50%);pointer-events:none;z-index:701;font-family:'Share Tech Mono',monospace;font-size:10px;color:#1464c8;letter-spacing:2px;white-space:nowrap;`;
+        document.getElementById("btnClr").style.display = "";
+        document.getElementById("btnPrint").style.display = "";
+      }
+
+      map.on("move zoom moveend zoomend", updatePrintFrame);
+
+      function setArea(a) {
+        printArea = a;
+        updatePrintFrame();
+      }
+
+      function clearArea() {
+        printArea = null;
+        updatePrintFrame();
+        document.getElementById("btnClr").style.display = "none";
+        document.getElementById("btnPrint").style.display = "none";
+      }
+
+      document.getElementById("btnClr").addEventListener("click", clearArea);
+
+      // ── DRAW ──
+      document.getElementById("btnDraw").addEventListener("click", function () {
+        drawing = !drawing;
+        this.classList.toggle("on", drawing);
+        if (drawing) {
+          map.dragging.disable();
+          wrapEl.classList.add("draw-mode");
+        } else {
+          map.dragging.enable();
+          wrapEl.classList.remove("draw-mode");
+        }
+      });
+
+      function startDrawing(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const r = mapEl.getBoundingClientRect();
+        if (e.type === "touchstart") {
+          const touchEvent = e.touches[0];
+          latestTouchEvent = touchEvent;
+          dStart = {
+            x: touchEvent.clientX - r.left,
+            y: touchEvent.clientY - r.top,
+          };
+        } else {
+          dStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+        }
+        drEl.style.display = "none";
+      }
+
+      function draw(e) {
+        if (!drawing || !dStart) return;
+        const r = mapEl.getBoundingClientRect();
+        let dx, dy;
+        if (e.type === "touchmove") {
+          const touchEvent = e.touches[0];
+          latestTouchEvent = touchEvent;
+          dx = touchEvent.clientX - r.left - dStart.x;
+          dy = touchEvent.clientY - r.top - dStart.y;
+        } else {
+          dx = e.clientX - r.left - dStart.x;
+          dy = e.clientY - r.top - dStart.y;
+        }
+        // lock to A4 aspect ratio
+        if (Math.abs(dx) / A4R > Math.abs(dy))
+          dy = (Math.sign(dy) * Math.abs(dx)) / A4R;
+        else dx = Math.sign(dx) * Math.abs(dy) * A4R;
+        const rlW = rulerL.offsetWidth;
+        drEl.style.left = Math.min(dStart.x, dStart.x + dx) + rlW + "px";
+        drEl.style.top = Math.min(dStart.y, dStart.y + dy) + "px";
+        drEl.style.width = Math.abs(dx) + "px";
+        drEl.style.height = Math.abs(dy) + "px";
+        drEl.style.display = "block";
+      }
+
+      function stopDrawing(e) {
+        if (!drawing || !dStart) return;
+        drEl.style.display = "none";
+        const r = mapEl.getBoundingClientRect();
+        let dx, dy;
+        if (e.type === "touchend") {
+          dx = latestTouchEvent.clientX - r.left - dStart.x;
+          dy = latestTouchEvent.clientY - r.top - dStart.y;
+        } else {
+          dx = e.clientX - r.left - dStart.x;
+          dy = e.clientY - r.top - dStart.y;
+        }
+        if (Math.abs(dx) / A4R > Math.abs(dy))
+          dy = (Math.sign(dy) * Math.abs(dx)) / A4R;
+        else dx = Math.sign(dx) * Math.abs(dy) * A4R;
+        if (Math.abs(dx) > 20) {
+          const p1 = map.containerPointToLatLng([dStart.x, dStart.y]);
+          const p2 = map.containerPointToLatLng([dStart.x + dx, dStart.y + dy]);
+          const c = map.getCenter();
+          const zone = utmZone(c.lng),
+            northern = c.lat >= 0;
+          const { toGrid } = makeZoneFns(zone, northern);
+          const t1 = toGrid(p1.lat, p1.lng),
+            t2 = toGrid(p2.lat, p2.lng);
+          setArea({
+            zone,
+            northern,
+            eMin: Math.min(t1.E, t2.E),
+            eMax: Math.max(t1.E, t2.E),
+            nMin: Math.min(t1.N, t2.N),
+            nMax: Math.max(t1.N, t2.N),
+          });
+        }
+        dStart = null;
+        setTimeout(() => {
+          drawing = false;
+        }, 200);
+        document.getElementById("btnDraw").classList.remove("on");
+        map.dragging.enable();
+        wrapEl.classList.remove("draw-mode");
+      }
+
+      if (isAndroid) {
+        mapEl.addEventListener("touchmove", draw);
+        mapEl.addEventListener("touchstart", startDrawing);
+        mapEl.addEventListener("touchend", stopDrawing);
+        mapEl.addEventListener("touchcancel", stopDrawing);
+      } else {
+        mapEl.addEventListener("mousemove", draw);
+        mapEl.addEventListener("mouseup", stopDrawing);
+        mapEl.addEventListener("mousedown", startDrawing);
+      }
+
+      // ── CENTER ON GPX ──
+      document.getElementById("btnFit").addEventListener("click", () => {
+        if (!gpxCoords.length) return;
+        const midLL = gpxCoords[Math.floor(gpxCoords.length / 2)];
+        const zone = utmZone(midLL[1]),
+          northern = midLL[0] >= 0;
+        const { toGrid, fromGrid } = makeZoneFns(zone, northern);
+        const tms = gpxCoords.map((c) => toGrid(c[0], c[1]));
+        const es = tms.map((t) => t.E),
+          ns = tms.map((t) => t.N);
+        const eC = (Math.min(...es) + Math.max(...es)) / 2;
+        const nC = (Math.min(...ns) + Math.max(...ns)) / 2;
+        setArea({
+          zone,
+          northern,
+          eMin: eC - A4W / 2,
+          eMax: eC + A4W / 2,
+          nMin: nC - A4H / 2,
+          nMax: nC + A4H / 2,
+        });
+        const sw = fromGrid(eC - A4W / 2, nC - A4H / 2),
+          ne = fromGrid(eC + A4W / 2, nC + A4H / 2);
+        map.fitBounds(
+          [
+            [sw.lat, sw.lon],
+            [ne.lat, ne.lon],
+          ],
+          { padding: [30, 30] },
+        );
+      });
+
+      // ── PRINT ──
+      function printA4(e) {
+        if (!printArea) {
+          alert("Define primeiro uma área.");
+          return;
+        }
+        const { eMin, eMax, nMin, nMax } = printArea;
+        const sw = paFromGrid(eMin, nMin),
+          ne = paFromGrid(eMax, nMax);
+        map.fitBounds(
+          [
+            [sw.lat, sw.lon],
+            [ne.lat, ne.lon],
+          ],
+          { animate: false, padding: [0, 0] },
+        );
+        pfEl.style.display = "none";
+        pflEl.style.display = "none";
+        setTimeout(() => {
+          window.print();
+          setTimeout(updatePrintFrame, 400);
+        }, 600);
+      }
+      const btnPrint = document.getElementById("btnPrint");
+      btnPrint.addEventListener("click", printA4);
+      btnPrint.addEventListener("touchend", printA4);
+
+      // ── MGRS PRECISION TOGGLE ──
+      let mgrsPrecDigits = parseInt(
+        localStorage.getItem("mgrsPrecDigits") || "5",
+      );
+      document.getElementById("btnMGRSPrec").textContent =
+        mgrsPrecDigits === 5 ? "1m" : "10m";
+      document.getElementById("btnMGRSPrec").addEventListener("click", () => {
+        mgrsPrecDigits = mgrsPrecDigits === 5 ? 4 : 5;
+        document.getElementById("btnMGRSPrec").textContent =
+          mgrsPrecDigits === 5 ? "1m" : "10m";
+        localStorage.setItem("mgrsPrecDigits", mgrsPrecDigits);
+        // Refresh the open card so it shows the new precision
+        if (selection) {
+          const { lat, lon, title, marker, ownMarker } = selection;
+          selectPoint(lat, lon, { title, marker: ownMarker ? undefined : marker });
+        }
+      });
+
+      // ── COORD POPUP (click anywhere) ──
+      function toDMS(deg, posLetter, negLetter) {
+        const d = Math.abs(deg),
+          letter = deg >= 0 ? posLetter : negLetter;
+        const dd = Math.floor(d),
+          m = Math.floor((d - dd) * 60);
+        const s = ((d - dd - m / 60) * 3600).toFixed(2);
+        return `${dd}° ${m}' ${s}" ${letter}`;
+      }
+      function coordPopupHtml(lat, lon) {
+        const dec = `${lat.toFixed(6)}°, ${lon.toFixed(6)}°`;
+        const dms = [toDMS(lat, "N", "S"), toDMS(lon, "E", "W")];
+        const mgrs = toMGRS(lat, lon, mgrsPrecDigits);
+        function esc(s) {
+          return s
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/"/g, "&quot;");
+        }
+        function row(label, val) {
+          return `<div style="display:flex;align-items:center;gap:6px;margin:3px 0;">
+              <span style="min-width:44px;font-size:12px;opacity:0.6;flex-shrink:0">${label}</span>
+              <span class="copy-btn" data-copy="${esc(Array.isArray(val) ? val.join(", ") : val)}" style="font-family:monospace;font-size:13px;white-space:nowrap;cursor:pointer;padding:1px 4px;border-radius:3px" title="Clique para copiar">
+                  ${Array.isArray(val) ? val.map((v) => `<div style="font-family:monospace;font-size:13px;white-space:nowrap;cursor:pointer">${esc(v)}</div>`).join("") : esc(val)}
+              </span>
+            </div>`;
+        }
+        return `<div style="white-space:nowrap">${row("Dec", dec)}${row("DMS", dms)}${row("MGRS", mgrs)}</div>`;
+      }
+
+      // ── SELECTED POINT ──
+      // One point can be selected at a time: a clicked spot, a "go to" result,
+      // or a track/waypoint marker. Esc, the × button, or clicking the point
+      // again deselects it. The card sits above the grid, so the grid stays on.
+      let selection = null; // { lat, lon, marker, ownMarker, card }
+
+      function crosshairIcon() {
+        return L.divIcon({
+          className: "",
+          html: `<div style="width:18px;height:18px;position:relative;transform:translate(-50%,-50%)">
+              <div style="position:absolute;left:8px;top:0;width:2px;height:18px;background:#e63946;"></div>
+              <div style="position:absolute;top:8px;left:0;width:18px;height:2px;background:#e63946;"></div>
+              <div style="position:absolute;left:5px;top:5px;width:8px;height:8px;border:2px solid #e63946;border-radius:50%;background:rgba(230,57,70,.2)"></div>
+            </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+      }
+
+      function wireCopyButtons(root) {
+        root.querySelectorAll(".copy-btn").forEach((el) => {
+          el.addEventListener("click", () => {
+            const orig = el.innerHTML;
+            const flash = (msg) => {
+              el.textContent = msg;
+              setTimeout(() => {
+                el.innerHTML = orig;
+              }, 1200);
+            };
+            navigator.clipboard
+              .writeText(el.dataset.copy)
+              .then(() => flash("✓ copiado"))
+              .catch(() => flash("✗ não copiado"));
+          });
+          el.addEventListener("mouseenter", () => {
+            el.style.background = "rgba(0,0,0,0.08)";
+          });
+          el.addEventListener("mouseleave", () => {
+            el.style.background = "";
+          });
+        });
+      }
+
+      function positionInfoCard() {
+        if (!selection) return;
+        const p = map.latLngToContainerPoint([selection.lat, selection.lon]);
+        selection.card.style.left = p.x + rulerL.offsetWidth + "px";
+        selection.card.style.top = p.y + "px";
+      }
+
+      function clearSelection() {
+        if (!selection) return;
+        if (selection.ownMarker) map.removeLayer(selection.marker);
+        selection.card.remove();
+        selection = null;
+      }
+
+      // marker: an existing marker to attach to (track/waypoints); without one,
+      // a crosshair marker is created and removed again on deselect.
+      function selectPoint(lat, lon, { title, marker } = {}) {
+        clearSelection();
+        const ownMarker = !marker;
+        if (ownMarker) {
+          marker = L.marker([lat, lon], { icon: crosshairIcon() }).addTo(map);
+          marker.on("click", clearSelection);
+        }
+        const card = document.createElement("div");
+        card.className = "info";
+        card.innerHTML =
+          (title ? `<div class="info-title"></div>` : "") +
+          coordPopupHtml(lat, lon) +
+          `<button class="info-x" type="button" aria-label="Fechar">×</button>`;
+        if (title) card.querySelector(".info-title").textContent = title;
+        card.querySelector(".info-x").addEventListener("click", clearSelection);
+        // Don't let clicks on the card reach the map (which would select a new point)
+        L.DomEvent.disableClickPropagation(card);
+        wireCopyButtons(card);
+        wrapEl.appendChild(card);
+        selection = { lat, lon, marker, ownMarker, card, title };
+        positionInfoCard();
+      }
+
+      // A track/waypoint marker that toggles its own info card when clicked
+      function selectableMarker(latlng, icon, title) {
+        const m = L.marker(latlng, { icon });
+        m.on("click", () => {
+          if (selection && selection.marker === m) clearSelection();
+          else selectPoint(latlng[0], latlng[1], { title, marker: m });
+        });
+        return m;
+      }
+
+      map.on("move zoom moveend zoomend resize", positionInfoCard);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") clearSelection();
+      });
+
+      map.on("click", (e) => {
+        if (drawing) return;
+        selectPoint(e.latlng.lat, e.latlng.lng);
+      });
+
+      // ── COORD BAR ──
+      map.on("mousemove", (e) => {
+        const t = toUTM(e.latlng.lat, e.latlng.lng);
+        document.getElementById("cMGRS").textContent = toMGRS(
+          e.latlng.lat,
+          e.latlng.lng,
+          mgrsPrecDigits,
+        );
+        document.getElementById("cE").textContent =
+          Math.round(t.E).toLocaleString("pt-PT") + " m";
+        document.getElementById("cN").textContent =
+          Math.round(t.N).toLocaleString("pt-PT") + " m";
+        document.getElementById("cLL").textContent =
+          e.latlng.lat.toFixed(6) + "°  " + e.latlng.lng.toFixed(6) + "°";
+      });
+
+      // ── GPS GOTO ──
+      function gpsGoto(str) {
+        str = str.trim();
+        // Decimal degrees
+        const dec = parseFloat(str);
+        if (!isNaN(dec) && !/[°'"NnSsEeWw]/.test(str)) return dec;
+        // DMS: 41° 51' 16.6" N  or  41 51 16.6 N
+        const m = str.match(
+          /(\d+)[°\s]+(\d+)['\s]+([0-9.]+)["\s]*([NSEWnsew]?)/,
+        );
+        if (m) {
+          let v =
+            parseFloat(m[1]) + parseFloat(m[2]) / 60 + parseFloat(m[3]) / 3600;
+          if (/[SsWw]/.test(m[4])) v = -v;
+          return v;
+        }
+        return NaN;
+      }
+      // ── GPS GOTO ──
+
+      function parseDeg(str) {
+        str = str.trim();
+        const dec = parseFloat(str);
+        if (!isNaN(dec) && !/[°'"NnSsEeWw]/.test(str)) return dec;
+        const m = str.match(
+          /(\d+)[°\s]+(\d+)['\s]+([0-9.]+)["\s]*([NSEWnsew]?)/,
+        );
+        if (m) {
+          let v =
+            parseFloat(m[1]) + parseFloat(m[2]) / 60 + parseFloat(m[3]) / 3600;
+          if (/[SsWw]/.test(m[4])) v = -v;
+          return v;
+        }
+        return NaN;
+      }
+
+      document.getElementById("btnModeGPS").addEventListener("click", () => {
+        document.getElementById("btnModeGPS").classList.add("on");
+        document.getElementById("btnModeMGRS").classList.remove("on");
+        document.getElementById("gpsInputs").style.display = "";
+        document.getElementById("mgrsInputs").style.display = "none";
+        document.getElementById("iLatLon").focus();
+      });
+      document.getElementById("btnModeMGRS").addEventListener("click", () => {
+        document.getElementById("btnModeMGRS").classList.add("on");
+        document.getElementById("btnModeGPS").classList.remove("on");
+        document.getElementById("mgrsInputs").style.display = "";
+        document.getElementById("gpsInputs").style.display = "none";
+        document.getElementById("iMGRS").focus();
+      });
+      document.getElementById("btnGoto").addEventListener("click", () => {
+        gpanel.style.display =
+          gpanel.style.display === "block" ? "none" : "block";
+        if (gpanel.style.display === "block") {
+          const mgrsMode = document
+            .getElementById("btnModeMGRS")
+            .classList.contains("on");
+          (mgrsMode
+            ? document.getElementById("iMGRS")
+            : document.getElementById("iLatLon")
+          ).focus();
+        }
+      });
+      document.getElementById("btnGotoClose").addEventListener("click", () => {
+        gpanel.style.display = "none";
+      });
+
+      document.getElementById("btnGotoApply").addEventListener("click", () => {
+        let lat, lon;
+        if (document.getElementById("btnModeMGRS").classList.contains("on")) {
+          const res = parseMGRS(document.getElementById("iMGRS").value);
+          if (!res) {
+            alert("MGRS inválido.");
+            return;
+          }
+          lat = res.lat;
+          lon = res.lon;
+        } else {
+          const raw = document.getElementById("iLatLon").value;
+          // Split on comma or semicolon, parse each half
+          const parts = raw.split(/[,;]+/);
+          lat = parseDeg(parts[0] || "");
+          lon = parseDeg(parts[1] || "");
+          if (
+            isNaN(lat) ||
+            isNaN(lon) ||
+            lat < -90 ||
+            lat > 90 ||
+            lon < -180 ||
+            lon > 180
+          ) {
+            alert("Coordenadas inválidas.");
+            return;
+          }
+        }
+        if (currentScaleIdx > 1) currentScaleIdx = 1; // zoom to at least 1:50k
+        map.setView(
+          [lat, lon],
+          scaleToZoom(SCALE_DEFS[currentScaleIdx].scale, lat),
+        );
+        selectPoint(lat, lon);
+        gpanel.style.display = "none";
+      });
+
+      // Allow pressing Enter in the inputs
+      document.getElementById("iLatLon").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") document.getElementById("btnGotoApply").click();
+      });
+      document.getElementById("iMGRS").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") document.getElementById("btnGotoApply").click();
+      });
+
+      // ── SCALE / ZOOM LOCK ──
+      // Exact zoom = log2(cos(lat)·2π·R / (256 · scale · 0.0254/96))
+      // zoomSnap:0 allows fractional zoom — grid squares are always exactly 4 cm.
+      function nearestScaleIdx() {
+        const lat = map.getCenter().lat,
+          z = map.getZoom();
+        const groundRes =
+          (Math.cos((lat * Math.PI) / 180) * 2 * Math.PI * 6378137) /
+          (256 * Math.pow(2, z));
+        const actual = (groundRes * 96) / 0.0254;
+        return SCALE_DEFS.reduce(
+          (bi, d, i) =>
+            Math.abs(Math.log(d.scale) - Math.log(actual)) <
+            Math.abs(Math.log(SCALE_DEFS[bi].scale) - Math.log(actual))
+              ? i
+              : bi,
+          0,
+        );
+      }
+      function updateScaleBtns() {
+        document
+          .querySelectorAll(".scbtn")
+          .forEach((b, i) => b.classList.toggle("on", i === currentScaleIdx));
+      }
+      function scaleLimits() {
+        const lat = map.getCenter().lat;
+        return {
+          min: scaleToZoom(SCALE_DEFS[SCALE_DEFS.length - 1].scale, lat),
+          max: scaleToZoom(SCALE_DEFS[0].scale, lat),
+        };
+      }
+      function applyHardLimits() {
+        const { min, max } = scaleLimits();
+        map.setMinZoom(min);
+        map.setMaxZoom(max);
+      }
+      function applyScale(idx) {
+        currentScaleIdx = idx;
+        applyHardLimits();
+        const { min, max } = scaleLimits();
+        const rawTarget = scaleToZoom(SCALE_DEFS[idx].scale, map.getCenter().lat);
+        const target = Math.max(min, Math.min(max, rawTarget));
+        map.setZoom(target, { animate: true });
+      }
+      applyHardLimits();
+      let _snapping = false;
+      map.on("zoomend", () => {
+        if (_snapping) {
+          _snapping = false;
+          updateScaleBtns();
+          buildGrid();
+          return;
+        }
+        const { min, max } = scaleLimits();
+        const idx = nearestScaleIdx();
+        const rawTarget = scaleToZoom(SCALE_DEFS[idx].scale, map.getCenter().lat);
+        const target = Math.max(min, Math.min(max, rawTarget));
+        currentScaleIdx = idx;
+        if (Math.abs(map.getZoom() - target) > 0.01) {
+          _snapping = true;
+          map.setZoom(target, { animate: false });
+        } else {
+          updateScaleBtns();
+          buildGrid();
+        }
+      });
+      map.on("moveend", applyHardLimits);
+      map.scrollWheelZoom.disable();
+      map.touchZoom.disable();
+      map.doubleClickZoom.disable();
+      map.keyboard.disable();
+      mapEl.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const ni = Math.max(
+            0,
+            Math.min(
+              SCALE_DEFS.length - 1,
+              currentScaleIdx + (e.deltaY < 0 ? -1 : 1),
+            ),
+          );
+          if (ni !== currentScaleIdx) applyScale(ni);
+        },
+        { passive: false },
+      );
+      document.querySelectorAll(".scbtn").forEach((b, i) => {
+        b.addEventListener("click", () => applyScale(i));
+      });
+
+      // ── START ──
+      map.whenReady(() => {
+        map.invalidateSize();
+        _updatingBearing = true;
+        map.setBearing(
+          -gridConvergence(map.getCenter().lat, map.getCenter().lng),
+        );
+        _updatingBearing = false;
+        buildGrid();
+        updateScaleBtns();
+      });
+    </script>
+  </body>
+</html>
